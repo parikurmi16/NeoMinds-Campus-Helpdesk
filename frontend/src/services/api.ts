@@ -31,6 +31,7 @@ export interface ComplaintOut {
   reference_code: string;
   student_id: number;
   subject: string;
+  student_category?: string | null;
   location: string | null;
   description: string;
   status: ComplaintStatus;
@@ -93,6 +94,7 @@ export interface TeamAssignmentDetailOut {
   complaint_id: number;
   reference_code: string;
   subject: string;
+  student_category?: string | null;
   location: string | null;
   description: string;
   status: ComplaintStatus;
@@ -300,4 +302,16 @@ export function apiPost<T, B = unknown>(path: string, body?: B): Promise<T> {
     method: "POST",
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
+}
+
+export interface TeamNotificationOut {
+  id: number;
+  team_id: number;
+  complaint_id: number;
+  complaint_subject: string;
+  priority: string;
+  location: string | null;
+  message: string;
+  is_read: boolean;
+  created_at: string;
 }

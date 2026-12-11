@@ -60,3 +60,17 @@ class TeamAssignmentDetailOut(BaseModel):
     description: str
     status: str
     attachments: list[ComplaintAttachmentOut] = Field(default_factory=list)
+
+
+class TeamNotificationOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    team_id: int
+    complaint_id: int
+    complaint_subject: str
+    priority: str
+    location: Optional[str] = None
+    message: str
+    is_read: bool
+    created_at: datetime

@@ -31,6 +31,12 @@ export function ApprovedAssignmentHandoff() {
   const [reassigning, setReassigning] = useState(false);
   const [reassignError, setReassignError] = useState<string | null>(null);
 
+  const [updateMsg, setUpdateMsg] = useState("");
+  const [updateVis, setUpdateVis] = useState<"public" | "internal">("public");
+  const [sendingUpdate, setSendingUpdate] = useState(false);
+  const [updateError, setUpdateError] = useState<string | null>(null);
+  const [updateSuccess, setUpdateSuccess] = useState<string | null>(null);
+
   const fetchDetail = useCallback(() => {
     if (!id) return;
     setLoading(true);
@@ -66,6 +72,32 @@ export function ApprovedAssignmentHandoff() {
       setReassignError(err instanceof ApiError ? err.message : "Failed to reassign complaint.");
     } finally {
       setReassigning(false);
+    }
+  }
+
+  async function handleSendUpdate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!id || sendingUpdate) return;
+    const trimmed = updateMsg.trim();
+    if (trimmed.length < 2) {
+      setUpdateError("Please enter an update message.");
+      return;
+    }
+    setSendingUpdate(true);
+    setUpdateError(null);
+    setUpdateSuccess(null);
+    try {
+      await apiPost(`/complaints/${id}/updates`, {
+        message: trimmed,
+        visibility: updateVis,
+      });
+      setUpdateMsg("");
+      setUpdateSuccess("Update posted.");
+      fetchDetail();
+    } catch (err) {
+      setUpdateError(err instanceof ApiError ? err.message : "Failed to post update.");
+    } finally {
+      setSendingUpdate(false);
     }
   }
 
@@ -274,6 +306,57 @@ export function ApprovedAssignmentHandoff() {
                       </p>
                     </div>
                   </article>
+
+                  <form
+                    onSubmit={handleSendUpdate}
+                    className="bg-light-surface border border-light-outline-variant rounded-md p-gutter-lg shadow-sm flex flex-col gap-gutter-md"
+                  >
+                    <h3 className="font-title text-title-md text-light-on-surface">
+                      Send Update to Student
+                    </h3>
+                    <label className="flex flex-col gap-1.5">
+                      <span className="font-label text-label-md text-light-on-surface">Visibility</span>
+                      <select
+                        value={updateVis}
+                        onChange={(e) => setUpdateVis(e.target.value as "public" | "internal")}
+                        className="w-full rounded border border-light-outline-variant bg-light-surface px-3 py-2 text-body-md text-light-on-surface"
+                      >
+                        <option value="public">Public (Visible to student)</option>
+                        <option value="internal">Internal (Staff &amp; team only)</option>
+                      </select>
+                    </label>
+                    <label className="flex flex-col gap-1.5">
+                      <span className="font-label text-label-md text-light-on-surface">Message</span>
+                      <textarea
+                        rows={3}
+                        required
+                        minLength={2}
+                        value={updateMsg}
+                        onChange={(e) => setUpdateMsg(e.target.value)}
+                        placeholder="Write an official status update for the student..."
+                        className="w-full rounded border border-light-outline-variant bg-light-surface px-3 py-2 text-body-md text-light-on-surface"
+                      />
+                    </label>
+                    {updateError && (
+                      <div role="alert" className="p-3 rounded bg-light-error-container text-light-on-error-container font-label text-label-md">
+                        {updateError}
+                      </div>
+                    )}
+                    {updateSuccess && (
+                      <div className="p-3 rounded bg-priority-low-container border border-priority-low text-on-priority-low-container font-label text-label-md">
+                        {updateSuccess}
+                      </div>
+                    )}
+                    <div className="flex justify-end">
+                      <button
+                        type="submit"
+                        disabled={sendingUpdate}
+                        className="px-gutter-md py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-secondary disabled:opacity-60"
+                      >
+                        {sendingUpdate ? "Sending…" : "Send Update"}
+                      </button>
+                    </div>
+                  </form>
                 </div>
 
                 <div className="lg:col-span-5 flex flex-col gap-gutter-md">

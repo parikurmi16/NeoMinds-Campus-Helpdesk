@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import {
   ApiError,
@@ -15,6 +15,8 @@ const CAMPUS_HERO_IMAGE =
 
 export function StaffRequestQueue() {
   const { user, logout } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activePriority = searchParams.get("priority");
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -200,6 +202,20 @@ export function StaffRequestQueue() {
             <p className="font-body text-body-md text-light-on-surface-variant">
               Filter by status or search and open any request to review AI triage suggestions.
             </p>
+            {activePriority && (
+              <div className="flex items-center gap-2 pt-1">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm">
+                  Priority filter: {activePriority.toUpperCase()}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setSearchParams({})}
+                  className="font-label text-label-sm text-light-secondary hover:underline"
+                >
+                  Clear priority filter
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Search & Filter Bar */}

@@ -30,6 +30,7 @@ from app.schemas.complaints import (
     PaginatedComplaintsOut,
     PriorityMixOut,
     StaffOverviewStatsOut,
+    StaffUpdateCreate,
 )
 from app.services.gemini_triage import run_gemini_triage
 
@@ -67,6 +68,7 @@ def create_complaint(
         reference_code=reference_code,
         student_id=current_user.id,
         subject=payload.subject.strip(),
+        student_category=payload.student_category.strip() if payload.student_category else None,
         location=payload.location.strip() if payload.location else None,
         description=payload.description.strip(),
         status="new",
@@ -192,6 +194,35 @@ def trigger_ai_triage(
         .one()
     )
     return _to_suggestion_out(loaded)
+
+
+@router.post(
+    "/{complaint_id}/updates",
+    response_model=ComplaintUpdateOut,
+    status_code=status.HTTP_201_CREATED,
+)
+def add_staff_update(
+    complaint_id: int,
+    payload: StaffUpdateCreate,
+    current_user: User = Depends(require_roles("staff")),
+    db: Session = Depends(get_db),
+) -> ComplaintUpdateOut:
+    """Allow staff to post a public or internal update on a complaint."""
+    complaint = db.query(Complaint).filter(Complaint.id == complaint_id).first()
+    if complaint is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Complaint not found")
+
+    update = ComplaintUpdate(
+        complaint_id=complaint_id,
+        author_id=current_user.id,
+        event_type="staff_reply",
+        visibility=payload.visibility,
+        message=payload.message.strip(),
+    )
+    db.add(update)
+    db.commit()
+    db.refresh(update)
+    return ComplaintUpdateOut.model_validate(update)
 
 
 @router.get("/staff/overview-stats", response_model=StaffOverviewStatsOut)

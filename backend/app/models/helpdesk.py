@@ -81,6 +81,7 @@ class Complaint(Base):
     reference_code: Mapped[str] = mapped_column(String(24), unique=True, nullable=False, index=True)
     student_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
     subject: Mapped[str] = mapped_column(String(150), nullable=False)
+    student_category: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     location: Mapped[Optional[str]] = mapped_column(String(150), nullable=True)
     description: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[str] = mapped_column(String(24), nullable=False, server_default=text("'new'"))
@@ -220,3 +221,26 @@ class ComplaintAttachment(Base):
     )
 
     complaint: Mapped["Complaint"] = relationship(back_populates="attachments")
+
+
+class TeamNotification(Base):
+    __tablename__ = "team_notifications"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    team_id: Mapped[int] = mapped_column(
+        ForeignKey("teams.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    complaint_id: Mapped[int] = mapped_column(
+        ForeignKey("complaints.id", ondelete="CASCADE"), nullable=False
+    )
+    assignment_id: Mapped[int] = mapped_column(
+        ForeignKey("approved_assignments.id", ondelete="CASCADE"), nullable=False, unique=True
+    )
+    complaint_subject: Mapped[str] = mapped_column(String(150), nullable=False)
+    priority: Mapped[str] = mapped_column(String(16), nullable=False)
+    location: Mapped[Optional[str]] = mapped_column(String(150), nullable=True)
+    message: Mapped[str] = mapped_column(Text, nullable=False)
+    is_read: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )

@@ -285,4 +285,5 @@ def test_receiving_team_isolation_and_status_transitions():
     detail = client.get(f"/api/v1/complaints/{cid}", headers={"Authorization": f"Bearer {s_token}"})
     assert detail.status_code == 200
     msgs = [u["message"] for u in detail.json()["updates"]]
-    assert msgs == ["Hall ticket issued."]
+    assert "Hall ticket issued." in msgs
+    assert "Internal check" not in msgs

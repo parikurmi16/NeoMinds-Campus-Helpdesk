@@ -186,4 +186,27 @@ def test_manual_assignment_reassignment_team_workflow_and_visibility():
     assert detail.json()["status"] == "resolved"
     messages = [u["message"] for u in detail.json()["updates"]]
     assert "Internet restored in Lab 2." in messages
+    assert any("reviewed and assigned to the Lab Support team" in m for m in messages)
     assert all("Internal:" not in m for m in messages)
+
+    # 7. Staff manual public & internal updates
+    assert (
+        client.post(
+            f"/api/v1/complaints/{cid}/updates",
+            headers={"Authorization": f"Bearer {staff_token}"},
+            json={"message": "Staff public follow-up.", "visibility": "public"},
+        ).status_code
+        == 201
+    )
+    assert (
+        client.post(
+            f"/api/v1/complaints/{cid}/updates",
+            headers={"Authorization": f"Bearer {staff_token}"},
+            json={"message": "Internal: staff audit note.", "visibility": "internal"},
+        ).status_code
+        == 201
+    )
+    detail2 = client.get(f"/api/v1/complaints/{cid}", headers={"Authorization": f"Bearer {student_token}"})
+    msgs2 = [u["message"] for u in detail2.json()["updates"]]
+    assert "Staff public follow-up." in msgs2
+    assert all("Internal:" not in m for m in msgs2)

@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 class ComplaintCreate(BaseModel):
     subject: str = Field(min_length=3, max_length=150)
+    student_category: Optional[str] = Field(default=None, max_length=64)
     location: Optional[str] = Field(default=None, max_length=150)
     description: str = Field(min_length=10, max_length=4000)
 
@@ -18,6 +19,11 @@ class ComplaintUpdateOut(BaseModel):
     visibility: str
     message: str
     created_at: datetime
+
+
+class StaffUpdateCreate(BaseModel):
+    message: str = Field(min_length=2, max_length=2000)
+    visibility: Literal["public", "internal"] = "public"
 
 
 class ComplaintAttachmentOut(BaseModel):
@@ -57,6 +63,7 @@ class ComplaintOut(BaseModel):
     reference_code: str
     student_id: int
     subject: str
+    student_category: Optional[str] = None
     location: Optional[str] = None
     description: str
     status: str

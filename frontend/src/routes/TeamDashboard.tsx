@@ -7,8 +7,10 @@ import {
   apiPost,
   ComplaintStatus,
   ComplaintUpdateOut,
+  formatShortDate,
   STATUS_DISPLAY,
   TeamAssignmentDetailOut,
+  TeamNotificationOut,
 } from "../services/api";
 
 const CAMPUS_HERO_IMAGE =
@@ -53,6 +55,22 @@ export function TeamDashboard() {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
+  const [notifications, setNotifications] = useState<TeamNotificationOut[]>([]);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [notifLoading, setNotifLoading] = useState(false);
+  const [notifError, setNotifError] = useState<string | null>(null);
+
+  const fetchNotifications = useCallback(() => {
+    setNotifLoading(true);
+    setNotifError(null);
+    apiGet<TeamNotificationOut[]>("/team/notifications")
+      .then((res) => setNotifications(res))
+      .catch((err) => {
+        setNotifError(err instanceof ApiError ? err.message : "Failed to load notifications.");
+      })
+      .finally(() => setNotifLoading(false));
+  }, []);
+
   const fetchAssignments = useCallback(() => {
     setLoading(true);
     setLoadError(null);
@@ -73,7 +91,23 @@ export function TeamDashboard() {
 
   useEffect(() => {
     fetchAssignments();
-  }, [fetchAssignments]);
+    fetchNotifications();
+  }, [fetchAssignments, fetchNotifications]);
+
+  async function handleNotificationClick(notif: TeamNotificationOut) {
+    setSelectedComplaintId(notif.complaint_id);
+    setNotifOpen(false);
+    if (!notif.is_read) {
+      try {
+        const updated = await apiPost<TeamNotificationOut>(`/team/notifications/${notif.id}/read`);
+        setNotifications((prev) => prev.map((n) => (n.id === updated.id ? updated : n)));
+      } catch {
+        // Non-blocking
+      }
+    }
+  }
+
+  const unreadCount = notifications.filter((n) => !n.is_read).length;
 
   const selected =
     assignments.find((a) => a.complaint_id === selectedComplaintId) ?? assignments[0] ?? null;
@@ -213,13 +247,94 @@ export function TeamDashboard() {
             </span>
           </div>
 
-          <button
-            type="button"
-            onClick={logout}
-            className="lg:hidden inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-light-outline-variant bg-light-surface-container-low text-light-on-surface-variant font-label text-label-md"
-          >
-            Sign out
-          </button>
+          <div className="flex items-center gap-2 relative">
+            <button
+              type="button"
+              onClick={() => setNotifOpen((prev) => !prev)}
+              aria-label="Team notifications"
+              className="relative inline-flex items-center justify-center w-9 h-9 rounded border border-light-outline-variant bg-light-surface-container-low text-light-on-surface-variant hover:text-light-on-surface"
+            >
+              <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+                notifications
+              </span>
+              {unreadCount > 0 && (
+                <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-priority-high text-on-priority-high font-label text-[10px] flex items-center justify-center tabular-nums">
+                  {unreadCount}
+                </span>
+              )}
+            </button>
+
+            {notifOpen && (
+              <div className="absolute right-0 top-11 w-80 max-w-[90vw] bg-light-surface border border-light-outline-variant rounded-md shadow-lg z-30 p-3 flex flex-col gap-2">
+                <div className="flex items-center justify-between pb-1.5 border-b border-light-outline-variant">
+                  <span className="font-title text-title-sm text-light-on-surface">
+                    Notifications ({unreadCount} unread)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={fetchNotifications}
+                    className="font-label text-label-sm text-light-secondary hover:underline"
+                  >
+                    Refresh
+                  </button>
+                </div>
+
+                {notifLoading && (
+                  <p className="font-body text-body-sm text-light-on-surface-variant py-2">
+                    Loading notifications…
+                  </p>
+                )}
+
+                {notifError && (
+                  <p className="font-body text-body-sm text-light-error py-2">{notifError}</p>
+                )}
+
+                {!notifLoading && !notifError && notifications.length === 0 && (
+                  <p className="font-body text-body-sm text-light-on-surface-variant py-2">
+                    No notifications yet.
+                  </p>
+                )}
+
+                {!notifLoading && !notifError && notifications.length > 0 && (
+                  <div className="max-h-72 overflow-y-auto divide-y divide-light-outline-variant">
+                    {notifications.map((n) => (
+                      <button
+                        key={n.id}
+                        type="button"
+                        onClick={() => handleNotificationClick(n)}
+                        className={`w-full text-left py-2 px-1.5 flex flex-col gap-0.5 hover:bg-light-surface-container-low ${
+                          n.is_read ? "opacity-70" : "font-medium"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-title text-title-sm text-light-on-surface truncate">
+                            {n.complaint_subject}
+                          </span>
+                          {!n.is_read && (
+                            <span className="w-2 h-2 rounded-full bg-light-secondary shrink-0" />
+                          )}
+                        </div>
+                        <span className="font-body text-body-sm text-light-on-surface-variant">
+                          {n.message}
+                        </span>
+                        <span className="font-body text-[11px] text-light-outline">
+                          {formatShortDate(n.created_at)}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={logout}
+              className="lg:hidden inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-light-outline-variant bg-light-surface-container-low text-light-on-surface-variant font-label text-label-md"
+            >
+              Sign out
+            </button>
+          </div>
         </header>
 
         {mobileNavOpen && (

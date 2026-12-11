@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import {
   ApiError,
@@ -17,6 +17,7 @@ const CAMPUS_HERO_IMAGE =
 
 export function StaffOverview() {
   const { user, logout } = useAuth();
+  const navigate = useNavigate();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [complaints, setComplaints] = useState<ComplaintOut[]>([]);
   const [totalCount, setTotalCount] = useState(0);
@@ -438,18 +439,64 @@ export function StaffOverview() {
                           </div>
 
                           <div className="pt-gutter-sm border-t border-light-outline-variant flex flex-col gap-2">
-                            <div className="flex items-center justify-between">
+                            <div className="flex items-center justify-between gap-2">
                               <span className="font-label text-label-md text-light-on-surface-variant">
                                 Priority Mix
                               </span>
-                              <span className="font-body text-body-sm text-light-on-surface-variant tabular-nums">
-                                {pctHigh}% High • {pctMed}% Med • {pctLow}% Low
-                              </span>
+                              <div className="flex items-center gap-1.5 font-body text-body-sm text-light-on-surface-variant tabular-nums">
+                                <button
+                                  type="button"
+                                  onClick={() => navigate("/staff/queue?priority=high")}
+                                  aria-label="Filter queue by High priority"
+                                  className="cursor-pointer hover:text-priority-high hover:underline focus:outline-none"
+                                >
+                                  {pctHigh}% High
+                                </button>
+                                <span aria-hidden="true">•</span>
+                                <button
+                                  type="button"
+                                  onClick={() => navigate("/staff/queue?priority=medium")}
+                                  aria-label="Filter queue by Medium priority"
+                                  className="cursor-pointer hover:text-priority-medium hover:underline focus:outline-none"
+                                >
+                                  {pctMed}% Med
+                                </button>
+                                <span aria-hidden="true">•</span>
+                                <button
+                                  type="button"
+                                  onClick={() => navigate("/staff/queue?priority=low")}
+                                  aria-label="Filter queue by Low priority"
+                                  className="cursor-pointer hover:text-priority-low hover:underline focus:outline-none"
+                                >
+                                  {pctLow}% Low
+                                </button>
+                              </div>
                             </div>
                             <div className="w-full h-2.5 rounded-full overflow-hidden flex bg-light-surface-container">
-                              <div className="bg-priority-high h-full" style={{ width: `${pctHigh}%` }} />
-                              <div className="bg-priority-medium h-full" style={{ width: `${pctMed}%` }} />
-                              <div className="bg-priority-low h-full" style={{ width: `${pctLow}%` }} />
+                              <button
+                                type="button"
+                                onClick={() => navigate("/staff/queue?priority=high")}
+                                aria-label="Filter queue by High priority"
+                                title={`High: ${pctHigh}%`}
+                                className="bg-priority-high h-full cursor-pointer hover:opacity-80 transition-opacity focus:outline-none"
+                                style={{ width: `${pctHigh}%` }}
+                              />
+                              <button
+                                type="button"
+                                onClick={() => navigate("/staff/queue?priority=medium")}
+                                aria-label="Filter queue by Medium priority"
+                                title={`Medium: ${pctMed}%`}
+                                className="bg-priority-medium h-full cursor-pointer hover:opacity-80 transition-opacity focus:outline-none"
+                                style={{ width: `${pctMed}%` }}
+                              />
+                              <button
+                                type="button"
+                                onClick={() => navigate("/staff/queue?priority=low")}
+                                aria-label="Filter queue by Low priority"
+                                title={`Low: ${pctLow}%`}
+                                className="bg-priority-low h-full cursor-pointer hover:opacity-80 transition-opacity focus:outline-none"
+                                style={{ width: `${pctLow}%` }}
+                              />
                             </div>
                           </div>
                         </>

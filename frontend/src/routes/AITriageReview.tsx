@@ -372,6 +372,14 @@ export function AITriageReview() {
                           <span className="font-title text-title-sm">{complaint.location ?? "Not specified"}</span>
                         </dd>
                       </div>
+                      <div className="sm:col-span-2 flex flex-col gap-0.5 pt-gutter-xs border-t border-light-outline-variant">
+                        <dt className="font-label text-label-sm text-light-on-surface-variant">
+                          Student Selected Category
+                        </dt>
+                        <dd className="font-title text-title-sm text-light-on-surface">
+                          {complaint.student_category || "Not specified"}
+                        </dd>
+                      </div>
                     </dl>
 
                     <div className="flex flex-col gap-2">

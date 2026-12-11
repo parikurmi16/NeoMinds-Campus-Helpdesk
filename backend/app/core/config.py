@@ -18,6 +18,12 @@ class Settings(BaseSettings):
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.5-flash-lite"
     gemini_timeout_seconds: float = 20.0
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from_email: str = ""
+    frontend_base_url: str = "http://127.0.0.1:5173"
 
     model_config = SettingsConfigDict(
         env_file=str(BASE_DIR / ".env"),

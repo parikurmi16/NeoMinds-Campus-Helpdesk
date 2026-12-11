@@ -11,6 +11,7 @@ from app.models import (
     Complaint,
     ComplaintUpdate,
     Team,
+    TeamNotification,
     User,
 )
 from app.schemas.assignments import (
@@ -18,9 +19,11 @@ from app.schemas.assignments import (
     AssignmentOut,
     ReassignRequest,
     TeamAssignmentDetailOut,
+    TeamNotificationOut,
     WorkUpdateRequest,
 )
 from app.schemas.complaints import ComplaintAttachmentOut, ComplaintUpdateOut
+from app.services.notifications import notify_assigned_team
 
 router = APIRouter(tags=["assignments"])
 
@@ -115,6 +118,18 @@ def approve_assignment(
             message=f"Assigned to {team.name} ({payload.final_priority} priority).",
         )
     )
+    db.add(
+        ComplaintUpdate(
+            complaint_id=complaint_id,
+            author_id=current_user.id,
+            event_type="staff_reply",
+            visibility="public",
+            message=(
+                f"Your complaint has been reviewed and assigned to the {team.name} team. "
+                "The team will investigate the issue and provide further updates."
+            ),
+        )
+    )
     db.commit()
 
     loaded = (
@@ -123,6 +138,7 @@ def approve_assignment(
         .filter(ApprovedAssignment.id == assignment.id)
         .one()
     )
+    notify_assigned_team(db, loaded, complaint, team, is_reassignment=False)
     return _to_assignment_out(loaded)
 
 
@@ -193,6 +209,7 @@ def reassign_complaint(
         .filter(ApprovedAssignment.id == new_assignment.id)
         .one()
     )
+    notify_assigned_team(db, loaded, complaint, new_team, is_reassignment=True)
     return _to_assignment_out(loaded)
 
 
@@ -276,3 +293,41 @@ def add_team_work_update(
     db.commit()
     db.refresh(update)
     return ComplaintUpdateOut.model_validate(update)
+
+
+@router.get("/team/notifications", response_model=list[TeamNotificationOut])
+def list_team_notifications(
+    current_user: User = Depends(require_roles("team")),
+    db: Session = Depends(get_db),
+) -> list[TeamNotificationOut]:
+    """List persistent in-app notifications belonging to the authenticated team."""
+    if current_user.team_id is None:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="User is not linked to a team")
+
+    rows = (
+        db.query(TeamNotification)
+        .filter(TeamNotification.team_id == current_user.team_id)
+        .order_by(TeamNotification.created_at.desc())
+        .limit(50)
+        .all()
+    )
+    return [TeamNotificationOut.model_validate(r) for r in rows]
+
+
+@router.post("/team/notifications/{notification_id}/read", response_model=TeamNotificationOut)
+def mark_team_notification_read(
+    notification_id: int,
+    current_user: User = Depends(require_roles("team")),
+    db: Session = Depends(get_db),
+) -> TeamNotificationOut:
+    """Mark a team notification as read (enforces team ownership)."""
+    notif = db.query(TeamNotification).filter(TeamNotification.id == notification_id).first()
+    if notif is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Notification not found")
+    require_team_access(notif.team_id, current_user)
+
+    if not notif.is_read:
+        notif.is_read = True
+        db.commit()
+        db.refresh(notif)
+    return TeamNotificationOut.model_validate(notif)

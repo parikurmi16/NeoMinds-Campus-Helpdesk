@@ -10,6 +10,7 @@ export function SubmitRequest() {
   const { user, logout } = useAuth();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [subject, setSubject] = useState("");
+  const [studentCategory, setStudentCategory] = useState("Internet / Wi-Fi");
   const [description, setDescription] = useState("");
   const [location, setLocation] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -130,9 +131,10 @@ export function SubmitRequest() {
     try {
       const created = await apiPost<
         ComplaintOut,
-        { subject: string; location: string | null; description: string }
+        { subject: string; student_category: string; location: string | null; description: string }
       >("/complaints", {
         subject: trimmedSubject,
+        student_category: studentCategory,
         location: trimmedLoc || null,
         description: trimmedDesc,
       });
@@ -327,6 +329,28 @@ export function SubmitRequest() {
               <span className="font-body text-body-sm text-light-on-surface-variant">
                 A short, clear title helps staff prioritize your request.
               </span>
+            </label>
+
+            <label className="flex flex-col gap-1.5">
+              <span className="font-label text-label-md text-light-on-surface">
+                Problem Category
+              </span>
+              <select
+                value={studentCategory}
+                onChange={(e) => setStudentCategory(e.target.value)}
+                className="w-full rounded border border-light-outline-variant bg-light-surface px-3 py-2 text-body-md text-light-on-surface focus:border-light-secondary focus:ring-2 focus:ring-light-secondary-container focus:outline-none"
+              >
+                <option value="Internet / Wi-Fi">Internet / Wi-Fi</option>
+                <option value="Classroom / Lecture Hall">Classroom / Lecture Hall</option>
+                <option value="Electricity / Power">Electricity / Power</option>
+                <option value="Water Supply">Water Supply</option>
+                <option value="Washroom / Sanitation">Washroom / Sanitation</option>
+                <option value="Library">Library</option>
+                <option value="Lab / Computer Equipment">Lab / Computer Equipment</option>
+                <option value="Hostel / Accommodation">Hostel / Accommodation</option>
+                <option value="Security / Safety">Security / Safety</option>
+                <option value="Other">Other</option>
+              </select>
             </label>
 
             <label className="flex flex-col gap-1.5">

@@ -6,6 +6,7 @@ from app.models.helpdesk import (
     ComplaintUpdate,
     Role,
     Team,
+    TeamNotification,
     User,
 )
 
@@ -15,6 +16,7 @@ __all__ = [
     "User",
     "Complaint",
     "ComplaintAttachment",
+    "TeamNotification",
     "AISuggestion",
     "ApprovedAssignment",
     "ComplaintUpdate",
