@@ -20,6 +20,17 @@ class ComplaintUpdateOut(BaseModel):
     created_at: datetime
 
 
+class ComplaintAttachmentOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    complaint_id: int
+    original_file_name: str
+    content_type: str
+    file_size: int
+    created_at: datetime
+
+
 class AISuggestionOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -56,6 +67,7 @@ class ComplaintOut(BaseModel):
 class ComplaintDetailOut(ComplaintOut):
     updates: list[ComplaintUpdateOut] = Field(default_factory=list)
     ai_suggestions: list[AISuggestionOut] = Field(default_factory=list)
+    attachments: list[ComplaintAttachmentOut] = Field(default_factory=list)
 
 
 class PaginatedComplaintsOut(BaseModel):

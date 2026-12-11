@@ -1,7 +1,7 @@
-import { FormEvent, useState } from "react";
+import { ChangeEvent, DragEvent, FormEvent, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import { ApiError, apiPost, ComplaintOut } from "../services/api";
+import { ApiError, apiPost, ComplaintOut, uploadComplaintAttachments } from "../services/api";
 
 const CAMPUS_HERO_IMAGE =
   "/campus-bg.jpg";
@@ -13,8 +13,91 @@ export function SubmitRequest() {
   const [description, setDescription] = useState("");
   const [location, setLocation] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [uploadStatus, setUploadStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submittedRef, setSubmittedRef] = useState<string | null>(null);
+
+  const [selectedImages, setSelectedImages] = useState<Array<{ file: File; previewUrl: string }>>([]);
+  const [isDragging, setIsDragging] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const replaceIndexRef = useRef<number | null>(null);
+
+  const ALLOWED_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+  const MAX_FILES = 5;
+  const MAX_BYTES = 5 * 1024 * 1024;
+
+  function validateAndAddFiles(fileList: FileList | null) {
+    if (!fileList || fileList.length === 0) return;
+    const incoming = Array.from(fileList);
+
+    if (replaceIndexRef.current !== null) {
+      const idx = replaceIndexRef.current;
+      replaceIndexRef.current = null;
+      const file = incoming[0];
+      if (!ALLOWED_TYPES.has(file.type)) {
+        setError("Unsupported file type. Please select JPG, JPEG, PNG, or WEBP.");
+        return;
+      }
+      if (file.size > MAX_BYTES) {
+        setError(`"${file.name}" exceeds the 5 MB limit.`);
+        return;
+      }
+      setError(null);
+      setSelectedImages((prev) =>
+        prev.map((item, i) => {
+          if (i !== idx) return item;
+          URL.revokeObjectURL(item.previewUrl);
+          return { file, previewUrl: URL.createObjectURL(file) };
+        })
+      );
+      return;
+    }
+
+    if (selectedImages.length + incoming.length > MAX_FILES) {
+      setError(`You can upload a maximum of ${MAX_FILES} images per complaint.`);
+      return;
+    }
+
+    const valid: Array<{ file: File; previewUrl: string }> = [];
+    for (const file of incoming) {
+      if (!ALLOWED_TYPES.has(file.type)) {
+        setError(`"${file.name}" is not supported. Allowed formats: JPG, JPEG, PNG, WEBP.`);
+        return;
+      }
+      if (file.size > MAX_BYTES) {
+        setError(`"${file.name}" exceeds the 5 MB limit.`);
+        return;
+      }
+      valid.push({ file, previewUrl: URL.createObjectURL(file) });
+    }
+
+    setError(null);
+    setSelectedImages((prev) => [...prev, ...valid]);
+  }
+
+  function handleRemoveImage(index: number) {
+    setSelectedImages((prev) => {
+      const target = prev[index];
+      if (target) URL.revokeObjectURL(target.previewUrl);
+      return prev.filter((_, i) => i !== index);
+    });
+  }
+
+  function handleReplaceClick(index: number) {
+    replaceIndexRef.current = index;
+    fileInputRef.current?.click();
+  }
+
+  function handleDrop(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    setIsDragging(false);
+    validateAndAddFiles(event.dataTransfer.files);
+  }
+
+  function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
+    validateAndAddFiles(event.target.files);
+    event.target.value = "";
+  }
 
   const initials = (user?.full_name ?? "ST")
     .split(" ")
@@ -43,6 +126,7 @@ export function SubmitRequest() {
     setError(null);
     setSubmittedRef(null);
     setSubmitting(true);
+    setUploadStatus(null);
     try {
       const created = await apiPost<
         ComplaintOut,
@@ -52,14 +136,26 @@ export function SubmitRequest() {
         location: trimmedLoc || null,
         description: trimmedDesc,
       });
+
+      if (selectedImages.length > 0) {
+        setUploadStatus(`Uploading ${selectedImages.length} image(s)…`);
+        await uploadComplaintAttachments(
+          created.id,
+          selectedImages.map((item) => item.file)
+        );
+      }
+
       setSubmittedRef(created.reference_code);
       setSubject("");
       setDescription("");
       setLocation("");
+      selectedImages.forEach((item) => URL.revokeObjectURL(item.previewUrl));
+      setSelectedImages([]);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to submit request.");
     } finally {
       setSubmitting(false);
+      setUploadStatus(null);
     }
   }
 
@@ -276,6 +372,95 @@ export function SubmitRequest() {
                 For fee or exam issues, enter your department or exam hall if applicable.
               </span>
             </label>
+
+            {/* Image Attachments (Optional) */}
+            <div className="flex flex-col gap-2">
+              <span className="font-label text-label-md text-light-on-surface">
+                Attach Images (Optional, up to 5)
+              </span>
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setIsDragging(true);
+                }}
+                onDragLeave={() => setIsDragging(false)}
+                onDrop={handleDrop}
+                className={`rounded-md border-2 border-dashed p-gutter-md text-center transition-colors ${
+                  isDragging
+                    ? "border-light-secondary bg-light-secondary-container/20"
+                    : "border-light-outline-variant bg-light-surface-container-low"
+                }`}
+              >
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                  multiple
+                  onChange={handleFileChange}
+                  className="hidden"
+                />
+                <div className="flex flex-col items-center gap-2">
+                  <span className="material-symbols-outlined text-[28px] text-light-outline" aria-hidden="true">
+                    cloud_upload
+                  </span>
+                  <p className="font-body text-body-sm text-light-on-surface-variant">
+                    Drag and drop JPG, PNG, or WEBP images here (max 5 MB each)
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      replaceIndexRef.current = null;
+                      fileInputRef.current?.click();
+                    }}
+                    className="px-3 py-1.5 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-label text-label-md hover:bg-light-surface-container"
+                  >
+                    Browse Files
+                  </button>
+                </div>
+              </div>
+
+              {selectedImages.length > 0 && (
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-gutter-sm pt-1">
+                  {selectedImages.map((item, idx) => (
+                    <div
+                      key={item.previewUrl}
+                      className="rounded border border-light-outline-variant bg-light-surface p-2 flex flex-col gap-1.5"
+                    >
+                      <img
+                        src={item.previewUrl}
+                        alt={item.file.name}
+                        className="w-full h-24 object-cover rounded"
+                      />
+                      <span className="font-body text-body-sm text-light-on-surface truncate">
+                        {item.file.name}
+                      </span>
+                      <div className="flex items-center justify-between gap-1">
+                        <button
+                          type="button"
+                          onClick={() => handleReplaceClick(idx)}
+                          className="font-label text-label-sm text-light-secondary hover:underline"
+                        >
+                          Replace
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveImage(idx)}
+                          className="font-label text-label-sm text-light-error hover:underline"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {uploadStatus && (
+              <div className="p-gutter-md rounded bg-status-info-container text-on-status-info-container font-label text-label-md">
+                {uploadStatus}
+              </div>
+            )}
 
             {error && (
               <div

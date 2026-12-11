@@ -85,6 +85,7 @@ export interface AssignmentOut {
 export interface ComplaintDetailOut extends ComplaintOut {
   updates: ComplaintUpdateOut[];
   ai_suggestions?: AISuggestionOut[];
+  attachments?: ComplaintAttachmentOut[];
 }
 
 export interface TeamAssignmentDetailOut {
@@ -95,6 +96,7 @@ export interface TeamAssignmentDetailOut {
   location: string | null;
   description: string;
   status: ComplaintStatus;
+  attachments?: ComplaintAttachmentOut[];
 }
 
 export interface StaffOverviewStatsOut {
@@ -102,6 +104,79 @@ export interface StaffOverviewStatsOut {
   weekly_volume: Array<{ day: string; total_received: number; ai_triaged: number }>;
   category_counts: Array<{ category: string; count: number }>;
   priority_mix: { high: number; medium: number; low: number };
+}
+
+export interface ComplaintAttachmentOut {
+  id: number;
+  complaint_id: number;
+  original_file_name: string;
+  content_type: string;
+  file_size: number;
+  created_at: string;
+}
+
+export async function uploadComplaintAttachments(
+  complaintId: number,
+  files: File[]
+): Promise<ComplaintAttachmentOut[]> {
+  const formData = new FormData();
+  for (const file of files) {
+    formData.append("files", file);
+  }
+
+  const token = getStoredToken();
+  const headers = new Headers();
+  if (token) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}/complaints/${complaintId}/attachments`, {
+      method: "POST",
+      headers,
+      body: formData,
+    });
+  } catch {
+    throw new ApiError(0, "Unable to upload attachments. Please check your connection.");
+  }
+
+  let data: unknown = null;
+  try {
+    data = await response.json();
+  } catch {
+    data = null;
+  }
+
+  if (!response.ok) {
+    const detail =
+      data && typeof data === "object" && "detail" in data && typeof (data as { detail: unknown }).detail === "string"
+        ? (data as { detail: string }).detail
+        : `Attachment upload failed with status ${response.status}`;
+    throw new ApiError(response.status, detail);
+  }
+
+  return data as ComplaintAttachmentOut[];
+}
+
+export async function fetchAttachmentObjectUrl(
+  complaintId: number,
+  attachmentId: number
+): Promise<string> {
+  const token = getStoredToken();
+  const headers = new Headers();
+  if (token) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+  const response = await fetch(
+    `${API_BASE_URL}/complaints/${complaintId}/attachments/${attachmentId}`,
+    { method: "GET", headers }
+  );
+  if (!response.ok) {
+    throw new ApiError(response.status, "Unable to load attachment");
+  }
+  const blob = await response.blob();
+  return URL.createObjectURL(blob);
 }
 
 export const TEAM_OPTIONS = [

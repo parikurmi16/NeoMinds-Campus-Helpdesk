@@ -1,17 +1,27 @@
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 import uuid
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from fastapi.responses import FileResponse
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, joinedload
 
 from app.api.deps import get_current_user, require_roles
 from app.db.session import get_db
-from app.models import AISuggestion, ApprovedAssignment, Complaint, ComplaintUpdate, User
+from app.models import (
+    AISuggestion,
+    ApprovedAssignment,
+    Complaint,
+    ComplaintAttachment,
+    ComplaintUpdate,
+    User,
+)
 from app.schemas.complaints import (
     AISuggestionOut,
     CategoryCountOut,
+    ComplaintAttachmentOut,
     ComplaintCreate,
     ComplaintDetailOut,
     ComplaintOut,
@@ -121,6 +131,7 @@ def get_complaint_detail(
         .options(
             joinedload(Complaint.updates),
             joinedload(Complaint.ai_suggestions).joinedload(AISuggestion.suggested_team),
+            joinedload(Complaint.attachments),
         )
         .filter(Complaint.id == complaint_id)
         .first()
@@ -150,10 +161,15 @@ def get_complaint_detail(
     )
 
     base = ComplaintOut.model_validate(complaint)
+    attachments = [
+        ComplaintAttachmentOut.model_validate(a)
+        for a in sorted(complaint.attachments, key=lambda x: x.created_at)
+    ]
     return ComplaintDetailOut(
         **base.model_dump(),
         updates=visible_updates,
         ai_suggestions=suggestions,
+        attachments=attachments,
     )
 
 
@@ -240,3 +256,142 @@ def get_staff_overview_stats(
         category_counts=category_counts,
         priority_mix=priority_mix,
     )
+
+
+UPLOAD_DIR = (Path(__file__).resolve().parent.parent.parent.parent / "uploads").resolve()
+MAX_IMAGE_BYTES = 5 * 1024 * 1024
+MAX_ATTACHMENTS_PER_COMPLAINT = 5
+
+
+def _detect_image_type(data: bytes) -> Optional[tuple[str, str]]:
+    """Validate actual image magic bytes and return (content_type, extension)."""
+    if data.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg", ".jpg"
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png", ".png"
+    if len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp", ".webp"
+    return None
+
+
+@router.post(
+    "/{complaint_id}/attachments",
+    response_model=list[ComplaintAttachmentOut],
+    status_code=status.HTTP_201_CREATED,
+)
+async def upload_complaint_attachments(
+    complaint_id: int,
+    files: list[UploadFile] = File(...),
+    current_user: User = Depends(require_roles("student")),
+    db: Session = Depends(get_db),
+) -> list[ComplaintAttachmentOut]:
+    """Upload up to 5 validated images (JPG/PNG/WEBP, max 5 MB each) for own complaint."""
+    complaint = db.query(Complaint).filter(Complaint.id == complaint_id).first()
+    if complaint is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Complaint not found")
+    if complaint.student_id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You can only upload attachments to your own complaints",
+        )
+
+    existing_count = (
+        db.query(ComplaintAttachment)
+        .filter(ComplaintAttachment.complaint_id == complaint_id)
+        .count()
+    )
+    if existing_count + len(files) > MAX_ATTACHMENTS_PER_COMPLAINT:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Maximum {MAX_ATTACHMENTS_PER_COMPLAINT} images allowed per complaint",
+        )
+
+    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    created: list[ComplaintAttachment] = []
+
+    for upload in files:
+        content = await upload.read()
+        if len(content) == 0:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Empty file is not allowed")
+        if len(content) > MAX_IMAGE_BYTES:
+            raise HTTPException(
+                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                detail="Image exceeds maximum allowed size of 5 MB",
+            )
+
+        detected = _detect_image_type(content)
+        if detected is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Unsupported file type. Allowed formats: JPG, JPEG, PNG, WEBP",
+            )
+
+        content_type, ext = detected
+        stored_name = f"{uuid.uuid4().hex}{ext}"
+        dest_path = (UPLOAD_DIR / stored_name).resolve()
+        if dest_path.parent != UPLOAD_DIR:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid file path")
+
+        dest_path.write_bytes(content)
+        safe_original = Path(upload.filename or f"image{ext}").name[:255]
+        record = ComplaintAttachment(
+            complaint_id=complaint_id,
+            file_name=stored_name,
+            original_file_name=safe_original,
+            file_path=str(dest_path),
+            content_type=content_type,
+            file_size=len(content),
+        )
+        db.add(record)
+        created.append(record)
+
+    db.commit()
+    for rec in created:
+        db.refresh(rec)
+    return [ComplaintAttachmentOut.model_validate(rec) for rec in created]
+
+
+@router.get("/{complaint_id}/attachments/{attachment_id}")
+def download_complaint_attachment(
+    complaint_id: int,
+    attachment_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> FileResponse:
+    """Download a complaint attachment if the user is authorized for this complaint."""
+    attachment = (
+        db.query(ComplaintAttachment)
+        .options(joinedload(ComplaintAttachment.complaint))
+        .filter(
+            ComplaintAttachment.id == attachment_id,
+            ComplaintAttachment.complaint_id == complaint_id,
+        )
+        .first()
+    )
+    if attachment is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Attachment not found")
+
+    role = current_user.role.name
+    if role == "student":
+        if attachment.complaint.student_id != current_user.id:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
+    elif role == "team":
+        active_assignment = (
+            db.query(ApprovedAssignment)
+            .filter(
+                ApprovedAssignment.complaint_id == complaint_id,
+                ApprovedAssignment.team_id == current_user.team_id,
+                ApprovedAssignment.is_active.is_(True),
+            )
+            .first()
+        )
+        if active_assignment is None:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
+    elif role != "staff":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
+
+    file_path = (UPLOAD_DIR / attachment.file_name).resolve()
+    if file_path.parent != UPLOAD_DIR or not file_path.is_file():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Attachment file missing")
+
+    return FileResponse(path=str(file_path), media_type=attachment.content_type)

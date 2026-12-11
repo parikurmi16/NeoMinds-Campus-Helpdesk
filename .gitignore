@@ -16,3 +16,6 @@ dist/
 
 # macOS
 .DS_Store
+
+# Uploaded attachments
+backend/uploads/

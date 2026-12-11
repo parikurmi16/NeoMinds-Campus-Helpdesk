@@ -20,7 +20,7 @@ from app.schemas.assignments import (
     TeamAssignmentDetailOut,
     WorkUpdateRequest,
 )
-from app.schemas.complaints import ComplaintUpdateOut
+from app.schemas.complaints import ComplaintAttachmentOut, ComplaintUpdateOut
 
 router = APIRouter(tags=["assignments"])
 
@@ -207,7 +207,10 @@ def list_team_assignments(
 
     rows = (
         db.query(ApprovedAssignment)
-        .options(joinedload(ApprovedAssignment.team), joinedload(ApprovedAssignment.complaint))
+        .options(
+            joinedload(ApprovedAssignment.team),
+            joinedload(ApprovedAssignment.complaint).joinedload(Complaint.attachments),
+        )
         .filter(
             ApprovedAssignment.team_id == current_user.team_id,
             ApprovedAssignment.is_active.is_(True),
@@ -224,6 +227,10 @@ def list_team_assignments(
             location=row.complaint.location,
             description=row.complaint.description,
             status=row.complaint.status,
+            attachments=[
+                ComplaintAttachmentOut.model_validate(a)
+                for a in sorted(row.complaint.attachments, key=lambda x: x.created_at)
+            ],
         )
         for row in rows
     ]

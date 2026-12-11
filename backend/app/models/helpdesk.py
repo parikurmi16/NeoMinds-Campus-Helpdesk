@@ -7,6 +7,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Index,
+    Integer,
     String,
     Text,
     func,
@@ -96,6 +97,9 @@ class Complaint(Base):
         back_populates="complaint", cascade="all, delete-orphan"
     )
     updates: Mapped[list["ComplaintUpdate"]] = relationship(
+        back_populates="complaint", cascade="all, delete-orphan"
+    )
+    attachments: Mapped[list["ComplaintAttachment"]] = relationship(
         back_populates="complaint", cascade="all, delete-orphan"
     )
 
@@ -197,3 +201,22 @@ class ComplaintUpdate(Base):
 
     complaint: Mapped["Complaint"] = relationship(back_populates="updates")
     author: Mapped["User"] = relationship(back_populates="updates")
+
+
+class ComplaintAttachment(Base):
+    __tablename__ = "complaint_attachments"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    complaint_id: Mapped[int] = mapped_column(
+        ForeignKey("complaints.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    file_name: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
+    original_file_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    file_path: Mapped[str] = mapped_column(String(500), nullable=False)
+    content_type: Mapped[str] = mapped_column(String(100), nullable=False)
+    file_size: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+    complaint: Mapped["Complaint"] = relationship(back_populates="attachments")

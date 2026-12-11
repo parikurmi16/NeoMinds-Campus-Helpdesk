@@ -1,4 +1,5 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
+import { AttachmentGallery } from "../components/AttachmentGallery";
 import { useAuth } from "../context/AuthContext";
 import {
   ApiError,
@@ -368,6 +369,11 @@ export function TeamDashboard() {
                     {selected.description}
                   </p>
                 </div>
+
+                <AttachmentGallery
+                  complaintId={selected.complaint_id}
+                  attachments={selected.attachments ?? []}
+                />
 
                 <div className="flex flex-col gap-1.5">
                   <span className="font-label text-label-md text-light-on-surface-variant">

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { AttachmentGallery } from "../components/AttachmentGallery";
 import { useAuth } from "../context/AuthContext";
 import {
   ApiError,
@@ -390,6 +391,11 @@ export function MyRequests() {
                         {detail.description}
                       </p>
                     </div>
+
+                    <AttachmentGallery
+                      complaintId={detail.id}
+                      attachments={detail.attachments ?? []}
+                    />
 
                     <div className="flex flex-col gap-2">
                       <span className="font-label text-label-md text-light-on-surface-variant">

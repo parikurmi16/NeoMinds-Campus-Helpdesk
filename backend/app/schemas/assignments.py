@@ -3,6 +3,8 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.schemas.complaints import ComplaintAttachmentOut
+
 
 class ApproveAssignmentRequest(BaseModel):
     ai_suggestion_id: Optional[int] = None
@@ -57,3 +59,4 @@ class TeamAssignmentDetailOut(BaseModel):
     location: Optional[str] = None
     description: str
     status: str
+    attachments: list[ComplaintAttachmentOut] = Field(default_factory=list)

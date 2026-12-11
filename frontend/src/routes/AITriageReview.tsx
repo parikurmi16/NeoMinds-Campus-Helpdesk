@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { AttachmentGallery } from "../components/AttachmentGallery";
 import { useAuth } from "../context/AuthContext";
 import {
   AISuggestionOut,
@@ -383,6 +384,11 @@ export function AITriageReview() {
                         </p>
                       </div>
                     </div>
+
+                    <AttachmentGallery
+                      complaintId={complaint.id}
+                      attachments={complaint.attachments ?? []}
+                    />
                   </article>
                 </section>
 
